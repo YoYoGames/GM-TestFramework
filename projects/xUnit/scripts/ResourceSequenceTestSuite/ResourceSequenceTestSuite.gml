@@ -1054,6 +1054,19 @@ function ResourceSequenceTestSuite() : TestSuite() constructor {
 			}
 			assert_equals(layer_sequence_get_speedscale(_elmID), 2, "#5 set sequenceInstance.speedScale through self (compound), failed to set the sequence speed scale");
 
+			//#6 increment through self inside a ternary or ?? branch (GameMaker-Bugs#16516)
+			var _no = false, _maybe = undefined, _first, _second, _third;
+			with (_seqInst) {
+				headPosition = 2;
+				_first = _no ? -1 : headPosition++;
+				_second = _maybe ?? headPosition++;
+				_third = !_no ? ++headPosition : -1;
+			}
+			assert_equals(_first, 2, "#6.1 headPosition++ through self in a ternary branch, failed to return the old head position");
+			assert_equals(_second, 3, "#6.2 headPosition++ through self in a ?? branch, failed to return the old head position");
+			assert_equals(_third, 5, "#6.3 ++headPosition through self in a ternary branch, failed to return the new head position");
+			assert_equals(layer_sequence_get_headpos(_elmID), 5, "#6.4 increments through self in ternary and ?? branches, failed to set the sequence head position");
+
 			// Clean up
 			layer_sequence_destroy(_elmID);
 			layer_destroy(_testLayer);

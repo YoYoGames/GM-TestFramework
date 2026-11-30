@@ -80,7 +80,100 @@ function constructor_script_ref_take(_cfg) {
 	return typeof(_cfg.fn);
 }
 
+// Members incremented inside a ternary or ?? branch (GameMaker-Bugs#16516)
+function ConstructorTernaryIncrementProbe() constructor {
+	refuse = false;
+	next_id = 1000;
+	maybe = undefined;
+
+	static take = function() {
+		var _id = refuse ? -1 : next_id++;
+		return _id;
+	};
+
+	static take_then = function() {
+		var _id = !refuse ? ++next_id : -1;
+		return _id;
+	};
+
+	static take_self = function() {
+		var _id = refuse ? -1 : self.next_id++;
+		return _id;
+	};
+
+	static take_nullish = function() {
+		var _id = maybe ?? next_id++;
+		return _id;
+	};
+
+	static take_read_first = function() {
+		var _before = next_id;
+		var _id = refuse ? -1 : next_id++;
+		return _id - _before;
+	};
+
+	static take_both = function() {
+		var _id = refuse ? next_id-- : next_id++;
+		return _id;
+	};
+}
+
+function constructor_ternary_increment_take() {
+	var _id = refuse ? -1 : next_id++;
+	return _id;
+}
+
 function BasicConstructorTestSuite() : TestSuite() constructor {
+
+	// MEMBERS INCREMENTED INSIDE A TERNARY OR ?? BRANCH (GameMaker-Bugs#16516)
+
+	addFact("ternary_increment_test #1", function() {
+		var _probe = new ConstructorTernaryIncrementProbe();
+		assert_equals(_probe.take(), 1000, "#1.1 member++ in a ternary branch should return the old value");
+		assert_equals(_probe.take(), 1001, "#1.2 member++ in a ternary branch should have stored the new value");
+		_probe.refuse = true;
+		assert_equals(_probe.take(), -1, "#1.3 the other ternary branch should be returned");
+		assert_equals(_probe.next_id, 1002, "#1.4 the member should not change when the other branch is taken");
+	});
+
+	addFact("ternary_increment_test #2", function() {
+		var _probe = new ConstructorTernaryIncrementProbe();
+		assert_equals(_probe.take_then(), 1001, "#2.1 ++member in the first ternary branch should return the new value");
+		assert_equals(_probe.next_id, 1001, "#2.2 ++member in the first ternary branch should store the new value");
+		assert_equals(_probe.take_self(), 1001, "#2.3 self.member++ in a ternary branch should return the old value");
+		assert_equals(_probe.next_id, 1002, "#2.4 self.member++ in a ternary branch should store the new value");
+	});
+
+	addFact("ternary_increment_test #3", function() {
+		var _probe = new ConstructorTernaryIncrementProbe();
+		assert_equals(_probe.take_nullish(), 1000, "#3.1 member++ on the right of ?? should return the old value");
+		assert_equals(_probe.next_id, 1001, "#3.2 member++ on the right of ?? should store the new value");
+		_probe.maybe = 5;
+		assert_equals(_probe.take_nullish(), 5, "#3.3 the left of ?? should be returned when it is not nullish");
+		assert_equals(_probe.next_id, 1001, "#3.4 the member should not change when the left of ?? is returned");
+	});
+
+	addFact("ternary_increment_test #4", function() {
+		var _probe = new ConstructorTernaryIncrementProbe();
+		assert_equals(_probe.take_read_first(), 0, "#4.1 member read, then member++ in a ternary branch should return the old value");
+		assert_equals(_probe.next_id, 1001, "#4.2 member read, then member++ in a ternary branch should store the new value");
+	});
+
+	addFact("ternary_increment_test #5", function() {
+		var _probe = new ConstructorTernaryIncrementProbe();
+		assert_equals(_probe.take_both(), 1000, "#5.1 member++ in the second ternary branch should return the old value");
+		assert_equals(_probe.next_id, 1001, "#5.2 member++ in the second ternary branch should store the new value");
+		_probe.refuse = true;
+		assert_equals(_probe.take_both(), 1001, "#5.3 member-- in the first ternary branch should return the old value");
+		assert_equals(_probe.next_id, 1000, "#5.4 member-- in the first ternary branch should store the new value");
+	});
+
+	addFact("ternary_increment_test #6", function() {
+		var _probe = new ConstructorTernaryIncrementProbe();
+		var _take = method(_probe, constructor_ternary_increment_take);
+		assert_equals(_take(), 1000, "#6.1 member++ in a ternary branch of a script function bound to a struct should return the old value");
+		assert_equals(_probe.next_id, 1001, "#6.2 member++ in a ternary branch of a script function bound to a struct should store the new value");
+	});
 
 	// STATIC MEMBERS WRITTEN AND RE-READ IN THE SAME METHOD (GameMaker-Bugs#16301)
 
