@@ -139,6 +139,10 @@ function ConstructorStaticIncrementProbe() constructor {
 	static in_nullish = function() { return maybe ?? n++; };
 	static ternary_read_first = function(_c) { var _before = n; var _r = _c ? n + n++ : -1; return [_before, _r, n]; };
 	static nullish_read_first = function() { var _before = n; var _r = maybe ?? n++; return [_before, _r, n]; };
+	static concat_value = function() { var _r = "v" + string(n++); return [_r, n]; };
+	static concat_ternary = function(_c) { var _r = "v" + (_c ? string(n++) : "x"); return [_r, n]; };
+	static compare_ternary = function(_c) { var _r = "5" == (_c ? string(n--) : "x"); return [_r, n]; };
+	static less_ternary = function(_c) { var _r = 5 < (_c ? ++n : 0); return [_r, n]; };
 }
 
 function BasicConstructorTestSuite() : TestSuite() constructor {
@@ -175,6 +179,13 @@ function BasicConstructorTestSuite() : TestSuite() constructor {
 	addFact("static_increment_test #4", function() {
 		assert_array_equals(new ConstructorStaticIncrementProbe().ternary_read_first(true), [5, 10, 6], "#4.1 a read after a ternary branch's member++ should see the new value");
 		assert_array_equals(new ConstructorStaticIncrementProbe().nullish_read_first(), [5, 5, 6], "#4.2 a read after a ?? branch's member++ should see the new value");
+	});
+
+	addFact("static_increment_test #5", function() {
+		assert_array_equals(new ConstructorStaticIncrementProbe().concat_value(), ["v5", 6], "#5.1 member++ inside a string concat should start from the static's value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().concat_ternary(true), ["v5", 6], "#5.2 member++ in a ternary branch of a string concat should start from the static's value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().compare_ternary(true), [true, 4], "#5.3 member-- in a ternary branch of a string comparison should start from the static's value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().less_ternary(true), [true, 6], "#5.4 ++member in a ternary branch of a comparison should start from the static's value");
 	});
 
 	// MEMBERS INCREMENTED INSIDE A TERNARY OR ?? BRANCH (GameMaker-Bugs#16516)
