@@ -123,7 +123,70 @@ function constructor_ternary_increment_take() {
 	return _id;
 }
 
+// Members incremented while they only exist as a static (GameMaker-Bugs#16542)
+function ConstructorStaticIncrementProbe() constructor {
+	static n = 5;
+	static maybe = undefined;
+
+	static post = function() { n++; return n; };
+	static pre_value = function() { return ++n; };
+	static post_value = function() { return n++; };
+	static dec = function() { n--; return n; };
+	static pre_dec_value = function() { return --n; };
+	static post_self = function() { self.n++; return n; };
+	static twice = function() { n++; n++; return n; };
+	static in_ternary = function(_c) { return _c ? n + n++ : -1; };
+	static in_nullish = function() { return maybe ?? n++; };
+	static ternary_read_first = function(_c) { var _before = n; var _r = _c ? n + n++ : -1; return [_before, _r, n]; };
+	static nullish_read_first = function() { var _before = n; var _r = maybe ?? n++; return [_before, _r, n]; };
+	static concat_value = function() { var _r = "v" + string(n++); return [_r, n]; };
+	static concat_ternary = function(_c) { var _r = "v" + (_c ? string(n++) : "x"); return [_r, n]; };
+	static compare_ternary = function(_c) { var _r = "5" == (_c ? string(n--) : "x"); return [_r, n]; };
+	static less_ternary = function(_c) { var _r = 5 < (_c ? ++n : 0); return [_r, n]; };
+}
+
 function BasicConstructorTestSuite() : TestSuite() constructor {
+
+	// MEMBERS INCREMENTED WHILE THEY ONLY EXIST AS A STATIC (GameMaker-Bugs#16542)
+
+	addFact("static_increment_test #1", function() {
+		var _probe = new ConstructorStaticIncrementProbe();
+		assert_equals(_probe.post(), 6, "#1.1 member++ should start from the static's value");
+		assert_equals(_probe.n, 6, "#1.2 member++ should store the new value on the struct");
+		assert_equals(static_get(ConstructorStaticIncrementProbe).n, 5, "#1.3 member++ should leave the static alone");
+		assert_equals(new ConstructorStaticIncrementProbe().n, 5, "#1.4 another struct should still see the static's value");
+		assert_equals(_probe.post(), 7, "#1.5 member++ again should increment the struct's own member");
+	});
+
+	addFact("static_increment_test #2", function() {
+		assert_equals(new ConstructorStaticIncrementProbe().pre_value(), 6, "#2.1 ++member should return the new value");
+		assert_equals(new ConstructorStaticIncrementProbe().post_value(), 5, "#2.2 member++ should return the static's value");
+		assert_equals(new ConstructorStaticIncrementProbe().dec(), 4, "#2.3 member-- should start from the static's value");
+		assert_equals(new ConstructorStaticIncrementProbe().pre_dec_value(), 4, "#2.4 --member should return the new value");
+		assert_equals(new ConstructorStaticIncrementProbe().post_self(), 6, "#2.5 self.member++ should start from the static's value");
+		assert_equals(new ConstructorStaticIncrementProbe().twice(), 7, "#2.6 member++ twice should increment twice");
+	});
+
+	addFact("static_increment_test #3", function() {
+		var _probe = new ConstructorStaticIncrementProbe();
+		assert_equals(_probe.in_ternary(true), 10, "#3.1 member++ in a ternary branch should start from the static's value");
+		assert_equals(_probe.n, 6, "#3.2 member++ in a ternary branch should store the new value");
+		_probe = new ConstructorStaticIncrementProbe();
+		assert_equals(_probe.in_nullish(), 5, "#3.3 member++ in a ?? branch should start from the static's value");
+		assert_equals(_probe.n, 6, "#3.4 member++ in a ?? branch should store the new value");
+	});
+
+	addFact("static_increment_test #4", function() {
+		assert_array_equals(new ConstructorStaticIncrementProbe().ternary_read_first(true), [5, 10, 6], "#4.1 a read after a ternary branch's member++ should see the new value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().nullish_read_first(), [5, 5, 6], "#4.2 a read after a ?? branch's member++ should see the new value");
+	});
+
+	addFact("static_increment_test #5", function() {
+		assert_array_equals(new ConstructorStaticIncrementProbe().concat_value(), ["v5", 6], "#5.1 member++ inside a string concat should start from the static's value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().concat_ternary(true), ["v5", 6], "#5.2 member++ in a ternary branch of a string concat should start from the static's value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().compare_ternary(true), [true, 4], "#5.3 member-- in a ternary branch of a string comparison should start from the static's value");
+		assert_array_equals(new ConstructorStaticIncrementProbe().less_ternary(true), [true, 6], "#5.4 ++member in a ternary branch of a comparison should start from the static's value");
+	});
 
 	// MEMBERS INCREMENTED INSIDE A TERNARY OR ?? BRANCH (GameMaker-Bugs#16516)
 
