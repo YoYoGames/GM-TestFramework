@@ -80,6 +80,28 @@ function constructor_script_ref_take(_cfg) {
 	return typeof(_cfg.fn);
 }
 
+// Struct literals made again and again (GameMaker-Bugs#16583)
+function ConstructorLiteralMaker(_value) constructor {
+	value = _value;
+	static make = function() { return { v: value, w: self.value, n: 1 }; };
+}
+
+function ConstructorLiteralPoint() constructor {
+	a = 1;
+}
+
+/// GC objects one call of _f adds: 2000 calls less 1000, so the reads' own cost cancels out.
+/// The GC runs at the end of a frame, so the count only grows here.
+function constructor_literal_objects_per_call(_f) {
+	return round((constructor_literal_objects_over(_f, 2000) - constructor_literal_objects_over(_f, 1000)) / 1000);
+}
+
+function constructor_literal_objects_over(_f, _count) {
+	var _before = gc_get_stats().num_objects_in_generation[0];
+	repeat (_count) _f();
+	return gc_get_stats().num_objects_in_generation[0] - _before;
+}
+
 // Members incremented inside a ternary or ?? branch (GameMaker-Bugs#16516)
 function ConstructorTernaryIncrementProbe() constructor {
 	refuse = false;
@@ -334,6 +356,48 @@ function BasicConstructorTestSuite() : TestSuite() constructor {
 		assert_equals(_child.a, 1, "#2.1 the inherited nested constructor should run");
 		assert_equals(_child.b, 2, "#2.2 the nested constructor should run");
 		assert_true(is_instanceof(_child, _probe.NestedBase), "#2.3 the child should be an instance of the inherited nested constructor");
+	});
+
+
+	// STRUCT LITERALS MADE AGAIN AND AGAIN (GameMaker-Bugs#16583)
+
+	addFact("struct_literal_alloc_test #1", function() {
+		var _point = constructor_literal_objects_per_call(function() { var _s = new ConstructorLiteralPoint(); });
+		assert_equals(constructor_literal_objects_per_call(function() { var _s = {}; }), _point, "#1.1 an empty struct literal should allocate as many GC objects as new of a constructor");
+		assert_equals(constructor_literal_objects_per_call(function() { var _s = { a: 1 }; }), _point, "#1.2 a struct literal with one field should allocate as many GC objects as new of a constructor that sets it");
+		assert_equals(constructor_literal_objects_per_call(function() { var _s = { a: 1, b: 2, c: 3 }; }), _point, "#1.3 a struct literal with three fields should allocate as many GC objects as new of a constructor");
+	}, { test_filter: function() { return platform_not_browser() && runtime_not_gmrt(); } });
+
+	addFact("struct_literal_alloc_test #2", function() {
+		var _one = new ConstructorLiteralMaker(1);
+		var _two = new ConstructorLiteralMaker(2);
+		var _a = _one.make();
+		var _b = _two.make();
+		var _c = _one.make();
+		assert_equals(_a.v, 1, "#2.1 a struct literal's field should read the variable of the struct that made it");
+		assert_equals(_b.v, 2, "#2.2 the same struct literal run from another struct should read that struct's variable");
+		assert_equals(_c.v, 1, "#2.3 the same struct literal run again from the first struct should read its variable again");
+		assert_equals(_b.w, 2, "#2.4 self in a struct literal's field should be the struct that made it");
+		assert_equals(_c.w, 1, "#2.5 self in the same struct literal run again from the first struct should be that struct");
+	});
+
+	addFact("struct_literal_alloc_test #3", function() {
+		var _make = function() { return { n: 1 }; };
+		var _first = _make();
+		var _second = _make();
+		_first.n = 5;
+		assert_false(_first == _second, "#3.1 each run of a struct literal should make a new struct");
+		assert_equals(_second.n, 1, "#3.2 changing a struct from one run should not change a struct from another");
+		assert_equals(instanceof(_second), "struct", "#3.3 a struct literal made again should still be a plain struct");
+	});
+
+	addFact("struct_literal_alloc_test #4", function() {
+		var _made = [];
+		for (var _i = 0; _i < 3; ++_i) {
+			array_push(_made, { i: _i, sq: _i * _i });
+		}
+		assert_array_equals([_made[0].i, _made[1].i, _made[2].i], [0, 1, 2], "#4.1 a struct literal in a loop should read the loop variable each time");
+		assert_array_equals([_made[0].sq, _made[1].sq, _made[2].sq], [0, 1, 4], "#4.2 a struct literal's fields should be worked out each time it runs");
 	});
 
 }
