@@ -102,6 +102,31 @@ function constructor_literal_objects_over(_f, _count) {
 	return gc_get_stats().num_objects_in_generation[0] - _before;
 }
 
+// A struct given another constructor's static (GameMaker-Bugs#16593)
+function ConstructorStaticSetProbe(_data) constructor {
+	data = _data;
+	static get_value = function() { return "static value"; };
+}
+
+function ConstructorStaticSetChild(_data) : ConstructorStaticSetProbe(_data) constructor {
+	static get_child = function() { return "child value"; };
+}
+
+// never made with new: its static is set up by the compiler, not by a first run of the constructor
+function ConstructorStaticSetUnmadeChild() : ConstructorStaticSetProbe("unmade") constructor {
+}
+
+/// how many times static_get can be applied, from _value up, before it gives undefined (up to _limit)
+function constructor_static_chain_length(_value, _limit) {
+	var _count = 0;
+	var _static = static_get(_value);
+	while (!is_undefined(_static) && (_count < _limit)) {
+		++_count;
+		_static = static_get(_static);
+	}
+	return _count;
+}
+
 // Members incremented inside a ternary or ?? branch (GameMaker-Bugs#16516)
 function ConstructorTernaryIncrementProbe() constructor {
 	refuse = false;
@@ -398,6 +423,70 @@ function BasicConstructorTestSuite() : TestSuite() constructor {
 		}
 		assert_array_equals([_made[0].i, _made[1].i, _made[2].i], [0, 1, 2], "#4.1 a struct literal in a loop should read the loop variable each time");
 		assert_array_equals([_made[0].sq, _made[1].sq, _made[2].sq], [0, 1, 4], "#4.2 a struct literal's fields should be worked out each time it runs");
+	});
+
+
+	// STATIC_SET ON A STRUCT, AND STATIC_GET ON ONE NO CONSTRUCTOR MADE (GameMaker-Bugs#16593)
+
+	addFact("static_set_test #1", function() {
+		var _made = new ConstructorStaticSetProbe("data");
+		var _loaded = json_parse(json_stringify(_made));
+		assert_equals(instanceof(_loaded), "struct", "#1.1 a struct from json_parse should be a plain struct");
+		static_set(_loaded, static_get(_made));
+		assert_equals(instanceof(_loaded), "ConstructorStaticSetProbe", "#1.2 after static_set the struct should be an instance of the static's constructor");
+		assert_true(is_instanceof(_loaded, ConstructorStaticSetProbe), "#1.3 is_instanceof should agree with instanceof after static_set");
+		assert_equals(_loaded.get_value(), "static value", "#1.4 the struct should have the static's methods");
+		assert_true(static_get(_loaded) == static_get(_made), "#1.5 the struct's static should be the one it was given");
+		assert_equals(_loaded.data, "data", "#1.6 the struct should keep its own variables");
+	});
+
+	addFact("static_set_test #2", function() {
+		var _made = new ConstructorStaticSetProbe("data");
+		var _literal = { a: 1 };
+		static_set(_literal, static_get(_made));
+		assert_equals(instanceof(_literal), "ConstructorStaticSetProbe", "#2.1 a struct literal given a constructor's static should be an instance of that constructor");
+		assert_equals(_literal.get_value(), "static value", "#2.2 the struct literal should have the static's methods");
+	});
+
+	addFact("static_set_test #3", function() {
+		var _loaded = json_parse("{\"a\":1}");
+		var _static = static_get(_loaded);
+		assert_true(is_struct(_static), "#3.1 the static of a struct from json_parse should be a struct");
+		assert_true(_static == static_get(json_parse("{\"b\":2}")), "#3.2 structs from json_parse should share one static");
+		var _names = struct_get_names(_static);
+		assert_false(array_contains(_names, "a"), "#3.3 the static of a struct from json_parse should not have the struct's variables");
+		assert_false(array_contains(_names, "hasOwnProperty") || array_contains(_names, "__defineGetter__"), "#3.4 the static of a struct from json_parse should not list the runner's own JavaScript functions");
+		assert_false(is_struct([1, 2]), "#3.5 an array should still not be a struct after static_get of a struct from json_parse");
+		assert_array_equals(struct_get_names({ b: 2 }), ["b"], "#3.6 another struct's variables should be unchanged after static_get of a struct from json_parse");
+		assert_array_equals(struct_get_names(_loaded), ["a"], "#3.7 the struct from json_parse should keep only its own variables");
+	});
+
+	addFact("static_set_test #4", function() {
+		var _made = new ConstructorStaticSetProbe("data");
+		var _before = string(static_get(_made));
+		var _builtin = string(method(undefined, abs));
+		var _after = string(static_get(_made));
+		assert_equals(_after, _before, "#4.1 a static should print the same after a built-in function has been printed");
+		static_set(json_parse("{}"), static_get(_made));
+		assert_equals(string(static_get(_made)), _before, "#4.2 a static should print the same after static_set gave it to another struct");
+	});
+
+	addFact("static_set_test #5", function() {
+		var _child = new ConstructorStaticSetChild("data");
+		assert_equals(instanceof(_child), "ConstructorStaticSetChild", "#5.1 a child constructor's struct should be an instance of the child");
+		assert_equals(instanceof(new ConstructorStaticSetProbe("data")), "ConstructorStaticSetProbe", "#5.2 the parent constructor's struct should still be an instance of the parent");
+		var _loaded = json_parse("{}");
+		static_set(_loaded, static_get(ConstructorStaticSetUnmadeChild));
+		assert_equals(instanceof(_loaded), "ConstructorStaticSetUnmadeChild", "#5.3 a struct given the static of a child constructor not yet made with new should be an instance of that child");
+		static_set(_loaded, static_get(_child));
+		assert_equals(instanceof(_loaded), "ConstructorStaticSetChild", "#5.4 a struct given a child constructor's static should be an instance of the child");
+		assert_equals(_loaded.get_child(), "child value", "#5.5 the struct should have the child static's methods");
+	});
+
+	addFact("static_set_test #6", function() {
+		assert_true(constructor_static_chain_length(new ConstructorStaticSetChild("data"), 20) < 20, "#6.1 static_get up from a child constructor's struct should reach undefined");
+		assert_true(constructor_static_chain_length(json_parse("{}"), 20) < 20, "#6.2 static_get up from a struct from json_parse should reach undefined");
+		assert_true(constructor_static_chain_length({ a: 1 }, 20) < 20, "#6.3 static_get up from a struct literal should reach undefined");
 	});
 
 }
