@@ -108,6 +108,25 @@ function ConstructorStaticSetProbe(_data) constructor {
 	static get_value = function() { return "static value"; };
 }
 
+function ConstructorStaticSetChild(_data) : ConstructorStaticSetProbe(_data) constructor {
+	static get_child = function() { return "child value"; };
+}
+
+// never made with new: its static is set up by the compiler, not by a first run of the constructor
+function ConstructorStaticSetUnmadeChild() : ConstructorStaticSetProbe("unmade") constructor {
+}
+
+/// how many times static_get can be applied, from _value up, before it gives undefined (up to _limit)
+function constructor_static_chain_length(_value, _limit) {
+	var _count = 0;
+	var _static = static_get(_value);
+	while (!is_undefined(_static) && (_count < _limit)) {
+		++_count;
+		_static = static_get(_static);
+	}
+	return _count;
+}
+
 // Members incremented inside a ternary or ?? branch (GameMaker-Bugs#16516)
 function ConstructorTernaryIncrementProbe() constructor {
 	refuse = false;
@@ -450,6 +469,24 @@ function BasicConstructorTestSuite() : TestSuite() constructor {
 		assert_equals(_after, _before, "#4.1 a static should print the same after a built-in function has been printed");
 		static_set(json_parse("{}"), static_get(_made));
 		assert_equals(string(static_get(_made)), _before, "#4.2 a static should print the same after static_set gave it to another struct");
+	});
+
+	addFact("static_set_test #5", function() {
+		var _child = new ConstructorStaticSetChild("data");
+		assert_equals(instanceof(_child), "ConstructorStaticSetChild", "#5.1 a child constructor's struct should be an instance of the child");
+		assert_equals(instanceof(new ConstructorStaticSetProbe("data")), "ConstructorStaticSetProbe", "#5.2 the parent constructor's struct should still be an instance of the parent");
+		var _loaded = json_parse("{}");
+		static_set(_loaded, static_get(ConstructorStaticSetUnmadeChild));
+		assert_equals(instanceof(_loaded), "ConstructorStaticSetUnmadeChild", "#5.3 a struct given the static of a child constructor not yet made with new should be an instance of that child");
+		static_set(_loaded, static_get(_child));
+		assert_equals(instanceof(_loaded), "ConstructorStaticSetChild", "#5.4 a struct given a child constructor's static should be an instance of the child");
+		assert_equals(_loaded.get_child(), "child value", "#5.5 the struct should have the child static's methods");
+	});
+
+	addFact("static_set_test #6", function() {
+		assert_true(constructor_static_chain_length(new ConstructorStaticSetChild("data"), 20) < 20, "#6.1 static_get up from a child constructor's struct should reach undefined");
+		assert_true(constructor_static_chain_length(json_parse("{}"), 20) < 20, "#6.2 static_get up from a struct from json_parse should reach undefined");
+		assert_true(constructor_static_chain_length({ a: 1 }, 20) < 20, "#6.3 static_get up from a struct literal should reach undefined");
 	});
 
 }
