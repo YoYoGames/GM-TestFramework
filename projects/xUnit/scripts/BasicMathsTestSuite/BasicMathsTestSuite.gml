@@ -5959,11 +5959,20 @@ function BasicMathsTestSuite() : TestSuite() constructor {
 		assert_equals(point_direction(_x, _y, _x + 0.001, _y), 0, "#10 right by 0.001 from (123456, 123456)");
 		assert_equals(point_direction(_x, _y, _x, _y + 0.001), 270, "#10 down by 0.001 from (123456, 123456)");
 
-		// and the result is a direction in [0, 360)
+		// and the result is a direction in [0, 360): sign() checks the lower bound exactly, since >= compares with epsilon
 		var _result = point_direction(_value(0), _value(0), _value(1), _value(power(10, -300)));
-		assert_true(_result >= 0 && _result < 360, "#10 a direction just below the x axis is in [0, 360), got " + string_format(_result, 0, 17));
+		assert_true(sign(_result) >= 0 && _result < 360, "#10 a direction just below the x axis is in [0, 360), got " + string_format(_result, 0, 17));
 
 		math_set_epsilon(_epsilon);
+	})
+
+	addFact("point_direction_test #11", function() {
+
+		// a NaN coordinate gives NaN, not a believable direction
+		var _value = function(_v) { return _v; };
+		assert_true(is_nan(point_direction(_value(0), _value(0), _value(NaN), _value(0))), "#11 NaN x2 gives NaN");
+		assert_true(is_nan(point_direction(_value(0), _value(0), _value(1), _value(NaN))), "#11 NaN y2 gives NaN");
+		assert_true(is_nan(point_direction(_value(infinity), _value(0), _value(infinity), _value(1))), "#11 infinity - infinity in x gives NaN");
 	})
 
 	// POINT_DISTANCE_3D TESTS
