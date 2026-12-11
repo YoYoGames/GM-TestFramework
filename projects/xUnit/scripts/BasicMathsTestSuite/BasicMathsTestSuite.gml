@@ -5903,6 +5903,69 @@ function BasicMathsTestSuite() : TestSuite() constructor {
 		assert_equals(_result, 0, "#7 point_direction( real local , real local , real local , real local )")
 	})
 
+	// POINT_DIRECTION ALONG AN AXIS (GameMaker-Bugs#16607, the Mac runner gave 179.999985 for a move left)
+
+	addFact("point_direction_test #8", function() {
+
+		// moves along an axis give exactly 0, 90, 180 and 270 (the values are passed through a function so they are only known at runtime)
+		var _value = function(_v) { return _v; };
+		var _epsilon = math_get_epsilon();
+		math_set_epsilon(0);
+
+		var _origins = [ [0, 0], [5, 5], [-37.5, -37.5], [123456, 654321] ];
+		var _lengths = [ 0.25, 1, 3, 8, 64, 1000, 1000000 ];
+		for (var _i = 0; _i < array_length(_origins); ++_i) {
+			var _x = _value(_origins[_i][0]);
+			var _y = _value(_origins[_i][1]);
+			for (var _j = 0; _j < array_length(_lengths); ++_j) {
+				var _d = _value(_lengths[_j]);
+				var _at = string(" from ({0}, {1}) by {2}", _x, _y, _d);
+				assert_equals(point_direction(_x, _y, _x + _d, _y), 0, "#8 right" + _at);
+				assert_equals(point_direction(_x, _y, _x, _y - _d), 90, "#8 up" + _at);
+				assert_equals(point_direction(_x, _y, _x - _d, _y), 180, "#8 left" + _at);
+				assert_equals(point_direction(_x, _y, _x, _y + _d), 270, "#8 down" + _at);
+			}
+		}
+
+		math_set_epsilon(_epsilon);
+	})
+
+	addFact("point_direction_test #9", function() {
+
+		// a block stepping towards its target and comparing the direction with ==, at the default epsilon, as in the bug report
+		var _value = function(_v) { return _v; };
+		var _epsilon = math_get_epsilon();
+		math_set_epsilon(0.00001);
+
+		var _x = _value(192), _y = _value(128);
+		assert_true(point_direction(_x, _y, _x - 32, _y) == 180, "#9 point_direction(...) == 180 for a move left");
+		assert_true(point_direction(_x, _y, _x + 32, _y) == 0, "#9 point_direction(...) == 0 for a move right");
+		assert_true(point_direction(_x, _y, _x, _y - 32) == 90, "#9 point_direction(...) == 90 for a move up");
+		assert_true(point_direction(_x, _y, _x, _y + 32) == 270, "#9 point_direction(...) == 270 for a move down");
+
+		math_set_epsilon(_epsilon);
+	})
+
+	addFact("point_direction_test #10", function() {
+
+		// the coordinates are used as doubles: a difference too small for a float at this position still gives a direction
+		var _value = function(_v) { return _v; };
+		var _epsilon = math_get_epsilon();
+		math_set_epsilon(0);
+
+		var _x = _value(123456), _y = _value(123456);
+		assert_equals(point_direction(_x, _y, _x - 0.001, _y), 180, "#10 left by 0.001 from (123456, 123456)");
+		assert_equals(point_direction(_x, _y, _x, _y - 0.001), 90, "#10 up by 0.001 from (123456, 123456)");
+		assert_equals(point_direction(_x, _y, _x + 0.001, _y), 0, "#10 right by 0.001 from (123456, 123456)");
+		assert_equals(point_direction(_x, _y, _x, _y + 0.001), 270, "#10 down by 0.001 from (123456, 123456)");
+
+		// and the result is a direction in [0, 360)
+		var _result = point_direction(_value(0), _value(0), _value(1), _value(power(10, -300)));
+		assert_true(_result >= 0 && _result < 360, "#10 a direction just below the x axis is in [0, 360), got " + string_format(_result, 0, 17));
+
+		math_set_epsilon(_epsilon);
+	})
+
 	// POINT_DISTANCE_3D TESTS
 
 	addFact("point_distance_3d_test #1", function() {
