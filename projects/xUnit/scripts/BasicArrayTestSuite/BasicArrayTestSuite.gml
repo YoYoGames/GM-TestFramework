@@ -1547,6 +1547,14 @@ function BasicArrayTestSuite() : TestSuite() constructor {
 		assert_array_equals(_array2, [1, 2, "a", 4, 5, "e", 8, 9], "array_intersection shouldn't mutate input array");
 	});
 	
+	addFact("array_intersection test #2 (whole numbers)", function() {
+		
+		// Whole numbers have a zero low word, which used to make them all hash alike on 32-bit targets
+		var _result = array_intersection([1, 2, 3, 4], [2, 3, 5]);
+		assert_array_equals(_result, [2, 3], "array_intersection should work on whole numbers");
+		
+	});
+	
 	// ARRAY LAST TESTS
 	
 	addFact("array_last test #1", function() {
@@ -1749,6 +1757,28 @@ function BasicArrayTestSuite() : TestSuite() constructor {
 
 	});
 	
+	addFact("array_union test #3 (whole numbers)", function() {
+		
+		// Whole numbers have a zero low word, which used to make them all hash alike on 32-bit targets
+		var _result = array_union([1, 2, 3, 4], [5, 6]);
+		assert_array_equals(_result, [1, 2, 3, 4, 5, 6], "array_union should keep distinct whole numbers");
+		
+	});
+	
+	addFact("array_union test #4 (empty array)", function() {
+		
+		var _result = array_union([1, 2, 3, 4], []);
+		assert_array_equals(_result, [1, 2, 3, 4], "array_union with an empty array should return the other array");
+		
+	});
+	
+	addFact("array_union test #5 (duplicate whole numbers)", function() {
+		
+		var _result = array_union([1, 2, 2, 3], [3, 4]);
+		assert_array_equals(_result, [1, 2, 3, 4], "array_union should remove duplicate whole numbers");
+		
+	});
+	
 	// ARRAY UNIQUE TESTS
 	
 	addFact("array_unique test #1", function() {
@@ -1766,6 +1796,20 @@ function BasicArrayTestSuite() : TestSuite() constructor {
 		
 		var _result = array_unique(_array);
 		assert_array_equals(_array, [1, "a", 2, "b", 3, "c", 4, 1, "a", 2, "b", 3, "c"], "array_unique shouldn't mutate input array");
+		
+	});
+	
+	addFact("array_unique test #3 (whole numbers)", function() {
+		
+		var _result = array_unique([1, 2, 3, 4, 1, 2]);
+		assert_array_equals(_result, [1, 2, 3, 4], "array_unique should keep distinct whole numbers");
+		
+	});
+	
+	addFact("array_unique test #4 (bools)", function() {
+		
+		var _result = array_unique([true, false, true]);
+		assert_array_equals(_result, [true, false], "array_unique should keep true and false as distinct values");
 		
 	});
 	
