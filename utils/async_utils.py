@@ -50,12 +50,18 @@ async def run_exe(exe_path, args, extra_env: dict[str, str] | None = None) -> as
     )
     return process
 
-async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asyncio.Event, reboot_event: asyncio.Event, restart_delay: float = 0.5, extra_env: dict[str, str] | None = None):
+async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asyncio.Event, reboot_event: asyncio.Event, restart_delay: float = 0.5, extra_env: dict[str, str] | None = None, max_unexpected_exits: int = 3):
+    # Exits we did not ask for (not a stop or a reboot), one after the other. A run that dies on its own,
+    # e.g. because the project did not compile, would otherwise leave this loop waiting for an event that
+    # only a connected client can set, so the job sat there until the CI timeout cancelled it.
+    unexpected_exits = 0
+
     while not stop_event.is_set():
         LOGGER.info(f"Starting executable: {exe_path} with arguments: {args}")
 
         # Start the subprocess
         process = await run_exe(exe_path, args, extra_env=extra_env)
+        exited_on_its_own = False
 
         # Capture the output and monitor the process
         try:
@@ -84,12 +90,34 @@ async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asynci
                     reboot_event.clear()
                     break
 
+                if process.returncode is not None:
+                    # The process ended by itself. A client that lost its connection sets the reboot event at about
+                    # the same time, so give that a moment to arrive before treating this as an unexpected exit.
+                    for _ in range(20):
+                        if stop_event.is_set() or reboot_event.is_set():
+                            break
+                        await asyncio.sleep(0.1)
+
+                    if not stop_event.is_set() and not reboot_event.is_set():
+                        await asyncio.gather(capture_task, return_exceptions=True)
+                        exited_on_its_own = True
+                        break
+                    continue
+
                 await asyncio.sleep(0.1)  # Sleep briefly to prevent busy-waiting
 
             LOGGER.info(f"Executable {exe_path} exited with return code {process.returncode}")
 
         except Exception as e:
             LOGGER.error(f"An error occurred: {str(e)}")
+
+        if exited_on_its_own:
+            unexpected_exits += 1
+            LOGGER.error(f"Executable {exe_path} exited with return code {process.returncode} on its own ({unexpected_exits} of {max_unexpected_exits} in a row).")
+            if unexpected_exits >= max_unexpected_exits:
+                raise RuntimeError(f"{exe_path} exited {unexpected_exits} times in a row with return code {process.returncode} without finishing the run. Check its output above, e.g. for compile errors.")
+        else:
+            unexpected_exits = 0
 
         await asyncio.sleep(restart_delay)
 
