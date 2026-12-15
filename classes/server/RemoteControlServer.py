@@ -61,6 +61,7 @@ class RemoteControlServer:
         self.state = State.WAITING
         self.stop_event = asyncio.Event()
         self.reboot_event = asyncio.Event()
+        self.client_connected = asyncio.Event()  # Set when a client connects; run_and_monitor_exe clears it before each start
         self.strategy = self._select_strategy()
 
         self.framework_result: TestFrameworkResult = None
@@ -219,6 +220,7 @@ class RemoteControlServer:
         """
         addr = writer.get_extra_info('peername')
         LOGGER.info(f"Client connected: {addr}")
+        self.client_connected.set()
 
         try:
             # Only restore state if mode is AUTOMATIC and state is RUNNING
@@ -404,6 +406,6 @@ class RemoteControlServer:
         await asyncio.gather(
             self._serve(host=local_ip_address, port=port),
             async_utils.wait_for_space_key(self.stop_event),
-            async_utils.run_and_monitor_exe(exe_path=exe_path, args=args, stop_event=self.stop_event, reboot_event=self.reboot_event, restart_delay=0.5)
+            async_utils.run_and_monitor_exe(exe_path=exe_path, args=args, stop_event=self.stop_event, reboot_event=self.reboot_event, restart_delay=0.5, client_connected=self.client_connected)
         )
 

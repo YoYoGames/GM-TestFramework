@@ -50,16 +50,30 @@ async def run_exe(exe_path, args, extra_env: dict[str, str] | None = None) -> as
     )
     return process
 
-async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asyncio.Event, reboot_event: asyncio.Event, restart_delay: float = 0.5, extra_env: dict[str, str] | None = None, max_unexpected_exits: int = 3):
-    # Exits we did not ask for (not a stop or a reboot), one after the other. A run that dies on its own,
-    # e.g. because the project did not compile, would otherwise leave this loop waiting for an event that
-    # only a connected client can set, so the job sat there until the CI timeout cancelled it.
+class ExecutableKeepsExiting(RuntimeError):
+    """The executable keeps ending on its own, before any client connected, so the run cannot finish (e.g. the project does not compile)."""
+
+def terminate_if_running(process: asyncio.subprocess.Process):
+    """Ask the process to end, if it is still there. Once it has exited, asyncio no longer knows the process and terminate() raises."""
+    try:
+        process.terminate()
+    except ProcessLookupError:
+        pass
+
+async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asyncio.Event, reboot_event: asyncio.Event, restart_delay: float = 0.5, extra_env: dict[str, str] | None = None, max_unexpected_exits: int = 3, client_connected: asyncio.Event | None = None):
+    # Exits we did not ask for (not a stop or a reboot) before any client connected, one after the other. A run
+    # that dies on its own, e.g. because the project did not compile, would otherwise leave this loop waiting for
+    # an event that only a connected client can set, so the job sat there until the CI timeout cancelled it.
+    # client_connected is set by the server when a client connects; an exit after that is a game that went away
+    # part way through a run, which is restarted as before and is not counted.
     unexpected_exits = 0
 
     while not stop_event.is_set():
         LOGGER.info(f"Starting executable: {exe_path} with arguments: {args}")
 
         # Start the subprocess
+        if client_connected is not None:
+            client_connected.clear()
         process = await run_exe(exe_path, args, extra_env=extra_env)
         exited_on_its_own = False
 
@@ -71,14 +85,14 @@ async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asynci
             while True:
                 if stop_event.is_set():
                     LOGGER.info("Stop event detected. Terminating the process.")
-                    process.terminate()
+                    terminate_if_running(process)
                     await process.wait()
                     break
 
                 if reboot_event.is_set():
                     LOGGER.info("Reboot event detected. Terminating the process.")
                     kill_process_tree(process.pid)
-                    process.terminate()  # Terminate the process first
+                    terminate_if_running(process)  # Terminate the process first
                     await process.wait()
 
                     LOGGER.info("Canceling capture task due to reboot.")
@@ -111,12 +125,13 @@ async def run_and_monitor_exe(exe_path: str, args: list[str], stop_event: asynci
         except Exception as e:
             LOGGER.error(f"An error occurred: {str(e)}")
 
-        if exited_on_its_own:
+        if exited_on_its_own and not (client_connected is not None and client_connected.is_set()):
             unexpected_exits += 1
             LOGGER.error(f"Executable {exe_path} exited with return code {process.returncode} on its own ({unexpected_exits} of {max_unexpected_exits} in a row).")
             if unexpected_exits >= max_unexpected_exits:
-                raise RuntimeError(f"{exe_path} exited {unexpected_exits} times in a row with return code {process.returncode} without finishing the run. Check its output above, e.g. for compile errors.")
+                raise ExecutableKeepsExiting(f"{exe_path} exited {unexpected_exits} times in a row with return code {process.returncode} without finishing the run. Check its output above, e.g. for compile errors.")
         else:
+            # Stopped, rebooted, or it went away after a client had connected: the run got somewhere
             unexpected_exits = 0
 
         await asyncio.sleep(restart_delay)
