@@ -190,13 +190,14 @@ async def main():
         LOGGER.error("Unknown command. Please use a registered command.")
         exit(1)
 
-    # Check if we need to fail execution
+    # Check the results. This raises, and so exits with a non-zero code, when the run produced no usable results
+    # (nothing built, nothing ran). Failed tests do not change the exit code: they are in the results, and what to
+    # do about them (e.g. tf_compare deciding a pull request by the tests it changes) is up to whoever reads them.
     if args.command_class in [IgorRunTestsCommand, RunTestsCommand]:
         directory = ROOT_DIR / 'results'
         failed = check_xml_json_pairs_and_failures(directory)        
         if failed:
             LOGGER.error(f"Failed or Expired tests found!")
-            exit(1)
         else:
             LOGGER.info("All tests passed successfully, no Failed or Expired tests found.")
 
