@@ -294,6 +294,8 @@ class IgorRunTestsCommand(BaseCommand):
 
         use_nobuild = self.accepts_no_build_param(runtime_version)
 
+        failed_runs = []
+
         for platform, device in targets.items():
             # Determine whether sandbox tests are needed
             is_sandboxed = platform in SANDBOXED_PLATFORMS
@@ -314,11 +316,19 @@ class IgorRunTestsCommand(BaseCommand):
                     file_utils.clean_directory(OUTPUT_DIR)
                     
                     run_name = f"{self.get_argument('run_name')}_{platform}{runner_part}{sandbox_part}"
-                    await self.igor_run_tests(igor_path, project_yyp, user_folder, runtime_path, platform, device, runner, run_name, use_nobuild = use_nobuild)
+                    try:
+                        await self.igor_run_tests(igor_path, project_yyp, user_folder, runtime_path, platform, device, runner, run_name, use_nobuild = use_nobuild)
+                    except async_utils.ExecutableKeepsExiting as e:
+                        # This combination could not run (e.g. it did not compile). Go on with the others, and fail at the end.
+                        LOGGER.error(f"{run_name} could not run: {e}")
+                        failed_runs.append(run_name)
 
         # Close Android emulator
         if android_emulator_running:
             self.stop_android_emulator(android_sdk_location)
+
+        if failed_runs:
+            raise async_utils.ExecutableKeepsExiting(f"These runs could not run: {', '.join(failed_runs)}")
 
     def remove_directory(self, directory: Path):
         if os.path.exists(directory):
