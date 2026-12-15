@@ -403,9 +403,19 @@ class RemoteControlServer:
         """
         local_ip_address = network_utils.get_local_ip()
 
-        await asyncio.gather(
-            self._serve(host=local_ip_address, port=port),
-            async_utils.wait_for_space_key(self.stop_event),
-            async_utils.run_and_monitor_exe(exe_path=exe_path, args=args, stop_event=self.stop_event, reboot_event=self.reboot_event, restart_delay=0.5, client_connected=self.client_connected)
-        )
+        tasks = [
+            asyncio.ensure_future(self._serve(host=local_ip_address, port=port)),
+            asyncio.ensure_future(async_utils.wait_for_space_key(self.stop_event)),
+            asyncio.ensure_future(async_utils.run_and_monitor_exe(exe_path=exe_path, args=args, stop_event=self.stop_event, reboot_event=self.reboot_event, restart_delay=0.5, client_connected=self.client_connected)),
+        ]
+
+        try:
+            await asyncio.gather(*tasks)
+        except BaseException:
+            # gather hands the first exception up and leaves the other tasks running. Stop them, so the server
+            # closes its listening socket (the next run on the same port could not bind it otherwise) and
+            # igor is not left running in the background.
+            self.stop_event.set()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
 
