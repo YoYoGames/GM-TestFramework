@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 import argparse
 import subprocess
@@ -141,6 +142,13 @@ def check_xml_json_pairs_and_failures(directory):
 
     return failed
 
+# Set this to 1 to exit 0 when the run finished but some tests failed or expired. A run that crashed, or that
+# produced no results, still exits non-zero.
+IGNORE_TEST_FAILURES_ENV = 'GM_TF_IGNORE_TEST_FAILURES'
+
+def ignore_test_failures() -> bool:
+    return os.environ.get(IGNORE_TEST_FAILURES_ENV) == '1'
+
 # Execution
 async def main():
 
@@ -191,13 +199,18 @@ async def main():
         exit(1)
 
     # Check the results. This raises, and so exits with a non-zero code, when the run produced no usable results
-    # (nothing built, nothing ran). Failed tests do not change the exit code: they are in the results, and what to
-    # do about them (e.g. tf_compare deciding a pull request by the tests it changes) is up to whoever reads them.
+    # (nothing built, nothing ran).
     if args.command_class in [IgorRunTestsCommand, RunTestsCommand]:
         directory = ROOT_DIR / 'results'
         failed = check_xml_json_pairs_and_failures(directory)        
         if failed:
             LOGGER.error(f"Failed or Expired tests found!")
+            if ignore_test_failures():
+                # launcher.bat, which the CI workflows use, sets this: they read the failures from the results
+                # (tf_compare decides a pull request by the tests it changes), not from the exit code.
+                LOGGER.info(f"Not failing the run for them, {IGNORE_TEST_FAILURES_ENV} is set.")
+            else:
+                exit(1)
         else:
             LOGGER.info("All tests passed successfully, no Failed or Expired tests found.")
 
