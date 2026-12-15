@@ -19,8 +19,14 @@ if exist "requirements.txt" (
 
 :: Run your Python script
 python launcher.py %*
+:: Keep its exit code, as the commands below would replace it
+set "LAUNCHER_EXIT_CODE=%ERRORLEVEL%"
 
 :: Deactivate the virtual environment
-deactivate
+:: (deactivate is a batch file, so it needs call or control never comes back to this script)
+call deactivate
 
 echo Done!
+
+:: Pass the exit code through so a crashed or failed run fails the step that called us
+exit /b %LAUNCHER_EXIT_CODE%
