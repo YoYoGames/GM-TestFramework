@@ -14,8 +14,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: GM-TF
+      # The runtime nightly feed: the newest build that passed Nightly-Runtime-Beta's tests. RSS_FEED_BETA only
+      # offered 2026.200.0.1145 (2026-11-27), which has none of the fixes made since.
       - name: Testing on PR
-        run: ./launcher igorRunTests --config-file "C:\GM-TestFramework\configs\config_ci.json" --feed '${{ secrets.RSS_FEED_BETA }}' ${{ github.event.inputs.EXTRA_PARAMS }} --gmpm-registry '${{ secrets.GMPM_REGISTRY }}' --gmpm-token '${{ secrets.GMPM_TOKEN }}'
+        run: ./launcher igorRunTests --config-file "C:\GM-TestFramework\configs\config_ci.json" --feed 'https://gms.yoyogames.com/Zeus-Runtime-Nightly-I.rss' ${{ github.event.inputs.EXTRA_PARAMS }} --gmpm-registry '${{ secrets.GMPM_REGISTRY }}' --gmpm-token '${{ secrets.GMPM_TOKEN }}'
         working-directory: GM-TF
         shell: pwsh
         continue-on-error: false 
